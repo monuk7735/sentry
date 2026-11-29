@@ -7,9 +7,11 @@
 
 import SwiftUI
 import Combine
+import UniformTypeIdentifiers
 
 enum SettingsTab: String, CaseIterable, Identifiable {
     case shortcuts = "Shortcuts"
+    case screensaver = "Screensaver"
     case cli = "CLI Tool"
     
     var id: String { rawValue }
@@ -17,6 +19,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var iconName: String {
         switch self {
         case .shortcuts: return "keyboard.fill"
+        case .screensaver: return "play.rectangle.fill"
         case .cli: return "terminal.fill"
         }
     }
@@ -34,6 +37,8 @@ struct SettingsView: View {
     @State private var showSuccessAlert = false
     @State private var isHoveringDone = false
     @State private var isHoveringInstall = false
+    @State private var isImportingVideo = false
+    @State private var videoImportError: String?
     
     var body: some View {
         ZStack {
@@ -121,6 +126,8 @@ struct SettingsView: View {
                         switch settings.selectedTab {
                         case .shortcuts:
                             shortcutsTab
+                        case .screensaver:
+                            screensaverTab
                         case .cli:
                             cliTab
                         }
@@ -334,6 +341,83 @@ struct SettingsView: View {
     }
     
     // MARK: - Tab 2: Lock Screen Tab
+    private var screensaverTab: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let videoURL = settings.screensaverVideoURL {
+                ScreensaverVideoView(url: videoURL)
+                    .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                    .clipped()
+                    .accessibilityLabel("Screensaver video preview")
+            } else {
+                Image(systemName: "video.slash")
+                    .font(.system(size: 36))
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                    .background(Color.black)
+                    .accessibilityLabel("No screensaver video selected")
+            }
+
+            HStack {
+                Button(action: chooseScreensaverVideo) {
+                    Label(settings.screensaverVideoURL == nil ? "Choose Video..." : "Replace Video...",
+                          systemImage: "folder")
+                }
+                .disabled(isImportingVideo)
+
+                if settings.screensaverVideoURL != nil {
+                    Button(role: .destructive, action: settings.removeScreensaverVideo) {
+                        Image(systemName: "trash")
+                    }
+                    .help("Remove screensaver video")
+                    .accessibilityLabel("Remove screensaver video")
+                    .disabled(isImportingVideo)
+                }
+
+                Spacer()
+
+                if isImportingVideo {
+                    ProgressView().controlSize(.small)
+                    Text("Importing video...")
+                        .font(.system(size: 12))
+                }
+            }
+
+            if settings.lockBehavior == .system {
+                Button("Use Sentry Overlay") {
+                    settings.lockBehavior = .custom
+                }
+            }
+        }
+        .alert("Unable to Import Video", isPresented: Binding(
+            get: { videoImportError != nil },
+            set: { if !$0 { videoImportError = nil } }
+        )) {
+            Button("OK", role: .cancel) { videoImportError = nil }
+        } message: {
+            Text(videoImportError ?? "")
+        }
+    }
+
+    private func chooseScreensaverVideo() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.movie]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose Video"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        isImportingVideo = true
+        Task { @MainActor in
+            defer { isImportingVideo = false }
+            do {
+                try await settings.importScreensaverVideo(from: url)
+            } catch {
+                videoImportError = error.localizedDescription
+            }
+        }
+    }
+
     private var lockScreenTab: some View {
         VStack(spacing: 16) {
             // Lock Screen Mode Card
