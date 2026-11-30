@@ -5,15 +5,16 @@ struct ScreensaverVideoView: NSViewRepresentable {
     let url: URL
     var posterImage: CGImage? = nil
     var isPlaying: Bool = true
+    var useSharedPlayer: Bool = false
 
     func makeNSView(context: Context) -> ScreensaverPlayerView {
         let view = ScreensaverPlayerView()
-        view.update(url: url, posterImage: posterImage, isPlaying: isPlaying)
+        view.update(url: url, posterImage: posterImage, isPlaying: isPlaying, useSharedPlayer: useSharedPlayer)
         return view
     }
 
     func updateNSView(_ nsView: ScreensaverPlayerView, context: Context) {
-        nsView.update(url: url, posterImage: posterImage, isPlaying: isPlaying)
+        nsView.update(url: url, posterImage: posterImage, isPlaying: isPlaying, useSharedPlayer: useSharedPlayer)
     }
 
     static func dismantleNSView(_ nsView: ScreensaverPlayerView, coordinator: ()) {
@@ -21,14 +22,90 @@ struct ScreensaverVideoView: NSViewRepresentable {
     }
 }
 
+private final class LoopingVideoPlayer {
+    let queuePlayer = AVQueuePlayer()
+    let url: URL
+    private let looper: AVPlayerLooper
+    private var sleepObservers: [NSObjectProtocol] = []
+
+    init(url: URL) {
+        self.url = url
+        queuePlayer.isMuted = true
+        queuePlayer.allowsExternalPlayback = false
+        queuePlayer.automaticallyWaitsToMinimizeStalling = false
+        queuePlayer.preventsDisplaySleepDuringVideoPlayback = false
+        self.looper = AVPlayerLooper(player: queuePlayer, templateItem: AVPlayerItem(url: url))
+        registerSleepObservers()
+        queuePlayer.play()
+    }
+
+    func stop() {
+        let center = NSWorkspace.shared.notificationCenter
+        for observer in sleepObservers {
+            center.removeObserver(observer)
+        }
+        sleepObservers.removeAll()
+        queuePlayer.pause()
+        looper.disableLooping()
+        queuePlayer.removeAllItems()
+    }
+
+    private func registerSleepObservers() {
+        let center = NSWorkspace.shared.notificationCenter
+        let sleep = center.addObserver(
+            forName: NSWorkspace.screensDidSleepNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.queuePlayer.pause()
+        }
+        let wake = center.addObserver(
+            forName: NSWorkspace.screensDidWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.queuePlayer.play()
+        }
+        sleepObservers = [sleep, wake]
+    }
+}
+
+@MainActor
+private final class SharedScreensaverPlayer {
+    static let shared = SharedScreensaverPlayer()
+
+    private var activeTokens: Set<ObjectIdentifier> = []
+    private var loopingPlayer: LoopingVideoPlayer?
+
+    private init() {}
+
+    func acquire(for view: ScreensaverPlayerView, url: URL) -> AVQueuePlayer {
+        activeTokens.insert(ObjectIdentifier(view))
+        if let existing = loopingPlayer, existing.url == url {
+            return existing.queuePlayer
+        }
+        loopingPlayer?.stop()
+        let created = LoopingVideoPlayer(url: url)
+        loopingPlayer = created
+        return created.queuePlayer
+    }
+
+    func release(for view: ScreensaverPlayerView) {
+        activeTokens.remove(ObjectIdentifier(view))
+        if activeTokens.isEmpty {
+            loopingPlayer?.stop()
+            loopingPlayer = nil
+        }
+    }
+}
+
 final class ScreensaverPlayerView: NSView {
     private let posterLayer = CALayer()
     private let playerLayer = AVPlayerLayer()
-    private var player: AVQueuePlayer?
-    private var looper: AVPlayerLooper?
+    private var localPlayer: LoopingVideoPlayer?
+    private var isUsingSharedPlayer = false
     private var currentURL: URL?
     private var readyObserver: NSKeyValueObservation?
-    private var sleepObservers: [NSObjectProtocol] = []
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -55,7 +132,7 @@ final class ScreensaverPlayerView: NSView {
         CATransaction.commit()
     }
 
-    func update(url: URL, posterImage: CGImage? = nil, isPlaying: Bool = true) {
+    func update(url: URL, posterImage: CGImage? = nil, isPlaying: Bool = true, useSharedPlayer: Bool = false) {
         if !isPlaying {
             stop()
             posterLayer.contents = posterImage
@@ -64,18 +141,21 @@ final class ScreensaverPlayerView: NSView {
         if posterLayer.contents == nil, let posterImage {
             posterLayer.contents = posterImage
         }
-        guard currentURL != url else { return }
+        guard currentURL != url || isUsingSharedPlayer != useSharedPlayer else { return }
         stop()
         currentURL = url
+        isUsingSharedPlayer = useSharedPlayer
         posterLayer.contents = posterImage
 
-        let queuePlayer = AVQueuePlayer()
-        queuePlayer.isMuted = true
-        queuePlayer.allowsExternalPlayback = false
-        queuePlayer.automaticallyWaitsToMinimizeStalling = false
-        queuePlayer.preventsDisplaySleepDuringVideoPlayback = false
-        looper = AVPlayerLooper(player: queuePlayer, templateItem: AVPlayerItem(url: url))
-        player = queuePlayer
+        let queuePlayer: AVQueuePlayer
+        if useSharedPlayer {
+            queuePlayer = SharedScreensaverPlayer.shared.acquire(for: self, url: url)
+        } else {
+            let created = LoopingVideoPlayer(url: url)
+            localPlayer = created
+            queuePlayer = created.queuePlayer
+        }
+
         playerLayer.opacity = 0
         playerLayer.player = queuePlayer
 
@@ -93,50 +173,21 @@ final class ScreensaverPlayerView: NSView {
                 }
             }
         }
-
-        registerSleepObservers()
-        queuePlayer.play()
     }
 
     func stop() {
-        removeSleepObservers()
         readyObserver?.invalidate()
         readyObserver = nil
-        player?.pause()
-        looper?.disableLooping()
-        player?.removeAllItems()
         playerLayer.player = nil
         playerLayer.opacity = 0
         posterLayer.contents = nil
-        looper = nil
-        player = nil
+
+        if isUsingSharedPlayer {
+            SharedScreensaverPlayer.shared.release(for: self)
+        }
+        localPlayer?.stop()
+        localPlayer = nil
+        isUsingSharedPlayer = false
         currentURL = nil
-    }
-
-    private func registerSleepObservers() {
-        let center = NSWorkspace.shared.notificationCenter
-        let sleep = center.addObserver(
-            forName: NSWorkspace.screensDidSleepNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            self?.player?.pause()
-        }
-        let wake = center.addObserver(
-            forName: NSWorkspace.screensDidWakeNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            self?.player?.play()
-        }
-        sleepObservers = [sleep, wake]
-    }
-
-    private func removeSleepObservers() {
-        let center = NSWorkspace.shared.notificationCenter
-        for observer in sleepObservers {
-            center.removeObserver(observer)
-        }
-        sleepObservers.removeAll()
     }
 }
