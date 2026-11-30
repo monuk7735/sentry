@@ -7,9 +7,11 @@
 
 import SwiftUI
 import Combine
+import UniformTypeIdentifiers
 
 enum SettingsTab: String, CaseIterable, Identifiable {
     case shortcuts = "Shortcuts"
+    case screensaver = "Screensaver"
     case cli = "CLI Tool"
     
     var id: String { rawValue }
@@ -17,6 +19,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var iconName: String {
         switch self {
         case .shortcuts: return "keyboard.fill"
+        case .screensaver: return "play.rectangle.fill"
         case .cli: return "terminal.fill"
         }
     }
@@ -32,8 +35,10 @@ struct SettingsView: View {
     @State private var isCliInstalled = false
     @State private var cliInstallError = ""
     @State private var showSuccessAlert = false
-    @State private var isHoveringDone = false
     @State private var isHoveringInstall = false
+    @State private var isImportingVideo = false
+    @State private var videoImportError: String?
+    @State private var isWindowVisible = true
     
     var body: some View {
         ZStack {
@@ -121,6 +126,8 @@ struct SettingsView: View {
                         switch settings.selectedTab {
                         case .shortcuts:
                             shortcutsTab
+                        case .screensaver:
+                            screensaverTab
                         case .cli:
                             cliTab
                         }
@@ -129,53 +136,25 @@ struct SettingsView: View {
                 }
                 .frame(maxHeight: .infinity)
                 .padding(.horizontal, 36)
-                .padding(.vertical, 8)
-                
-                // Bottom Done Action Button
-                VStack(spacing: 0) {
-                    Button(action: {
-                        SettingsWindowManager.shared.close()
-                    }) {
-                        Text("Done")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 11)
-                            .background(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [
-                                                isHoveringDone ? Color.blue.opacity(0.9) : Color.blue,
-                                                isHoveringDone ? Color.indigo.opacity(0.9) : Color.indigo
-                                            ],
-                                            startPoint: .leading,
-                                            endPoint: .trailing
-                                        )
-                                    )
-                                    .shadow(color: Color.blue.opacity(0.3), radius: 6, x: 0, y: 3)
-                            )
-                            .scaleEffect(isHoveringDone ? 1.01 : 1.0)
-                            .animation(.easeInOut(duration: 0.15), value: isHoveringDone)
-                    }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut(.defaultAction)
-                    .onHover { hovering in
-                        isHoveringDone = hovering
-                        if hovering {
-                            NSCursor.pointingHand.push()
-                        } else {
-                            NSCursor.pop()
-                        }
-                    }
-                }
-                .padding(.horizontal, 36)
-                .padding(.bottom, 24)
+                .padding(.top, 8)
+                .padding(.bottom, 20)
             }
         }
-        .frame(width: 680, height: 540)
+        .frame(width: 680)
+        .frame(maxHeight: .infinity)
         .onAppear {
+            isWindowVisible = true
             checkCliStatus()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
+            if (notification.object as? NSWindow)?.title == "Sentry Settings" {
+                isWindowVisible = false
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { notification in
+            if (notification.object as? NSWindow)?.title == "Sentry Settings" {
+                isWindowVisible = true
+            }
         }
         .onChange(of: lockShortcut) { newValue in
             if let shortcut = newValue {
@@ -333,7 +312,201 @@ struct SettingsView: View {
         }
     }
     
-    // MARK: - Tab 2: Lock Screen Tab
+    private var screenAspectRatio: CGFloat {
+        ScreensaverVideoHelper.screenAspectRatio
+    }
+
+    // MARK: - Tab 2: Screensaver Tab
+    private var screensaverTab: some View {
+        VStack(spacing: 14) {
+            // Video Screensaver Card
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 10) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.purple.opacity(0.14))
+                            .frame(width: 36, height: 36)
+                        Image(systemName: "play.rectangle.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(.purple)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Video Screensaver")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text("Loops silently behind Sentry's custom lock screen")
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                    }
+
+                    Spacer()
+
+                    if isImportingVideo {
+                        HStack(spacing: 6) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("Importing...")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(.secondary)
+                        }
+                    } else {
+                        HStack(spacing: 8) {
+                            Button(action: chooseScreensaverVideo) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: settings.screensaverVideoURL == nil ? "plus.circle.fill" : "arrow.triangle.2.circlepath")
+                                        .font(.system(size: 12, weight: .semibold))
+                                    Text(settings.screensaverVideoURL == nil ? "Choose Video" : "Replace")
+                                        .font(.system(size: 12, weight: .semibold))
+                                }
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                        .fill(Color.blue)
+                                )
+                            }
+                            .buttonStyle(.plain)
+
+                            if settings.screensaverVideoURL != nil {
+                                Button(action: settings.removeScreensaverVideo) {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(.red)
+                                        .frame(width: 28, height: 28)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                                .fill(Color.red.opacity(0.1))
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                                .help("Remove screensaver video")
+                                .accessibilityLabel("Remove screensaver video")
+                            }
+                        }
+                    }
+                }
+
+                // Preview / Empty Stage
+                ZStack {
+                    if let videoURL = settings.screensaverVideoURL {
+                        ScreensaverVideoView(url: videoURL, posterImage: settings.screensaverPosterImage, isPlaying: isWindowVisible)
+                            .frame(maxWidth: .infinity)
+                            .aspectRatio(screenAspectRatio, contentMode: .fit)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+                            )
+                            .accessibilityLabel("Screensaver video preview")
+                    } else {
+                        Button(action: chooseScreensaverVideo) {
+                            VStack(spacing: 10) {
+                                ZStack {
+                                    Circle()
+                                        .fill(Color.purple.opacity(0.12))
+                                        .frame(width: 48, height: 48)
+                                    Image(systemName: "film.stack")
+                                        .font(.system(size: 20, weight: .semibold))
+                                        .foregroundColor(.purple)
+                                }
+
+                                VStack(spacing: 3) {
+                                    Text("No Screensaver Video Selected")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundColor(.primary)
+                                    Text("Click to choose an MP4, MOV, or macOS-supported video")
+                                        .font(.system(size: 11))
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .aspectRatio(screenAspectRatio, contentMode: .fit)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(Color.primary.opacity(0.03))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                                            .foregroundColor(Color.primary.opacity(0.14))
+                                    )
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isImportingVideo)
+                        .accessibilityLabel("No screensaver video selected")
+                    }
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.primary.opacity(0.025))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+                    )
+            )
+
+            if settings.lockBehavior == .system {
+                HStack(spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 15))
+                        .foregroundColor(.orange)
+
+                    Text("macOS Native Lock Screen is active. Switch to Sentry Overlay to display your video.")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                        .lineSpacing(2)
+
+                    Spacer()
+
+                    Button("Use Sentry Overlay") {
+                        settings.lockBehavior = .custom
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                }
+                .padding(12)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.orange.opacity(0.08))
+                )
+            }
+
+            Spacer()
+        }
+        .alert("Unable to Import Video", isPresented: Binding(
+            get: { videoImportError != nil },
+            set: { if !$0 { videoImportError = nil } }
+        )) {
+            Button("OK", role: .cancel) { videoImportError = nil }
+        } message: {
+            Text(videoImportError ?? "")
+        }
+    }
+
+    private func chooseScreensaverVideo() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.movie]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose Video"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        isImportingVideo = true
+        Task { @MainActor in
+            defer { isImportingVideo = false }
+            do {
+                try await settings.importScreensaverVideo(from: url)
+            } catch {
+                videoImportError = error.localizedDescription
+            }
+        }
+    }
+
+    // MARK: - Lock Screen Tab
+
     private var lockScreenTab: some View {
         VStack(spacing: 16) {
             // Lock Screen Mode Card

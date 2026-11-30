@@ -43,6 +43,17 @@ struct LockView: View {
                 Color.clear.edgesIgnoringSafeArea(.all)
             } else {
                 Color.black.edgesIgnoringSafeArea(.all)
+                if let videoURL = settings.screensaverVideoURL {
+                    GeometryReader { geometry in
+                        ScreensaverVideoView(url: videoURL, posterImage: settings.screensaverPosterImage, useSharedPlayer: true)
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                            .clipped()
+                    }
+                    .opacity(0.50)
+                    .edgesIgnoringSafeArea(.all)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
             }
             
             if isSystem {
@@ -121,6 +132,7 @@ struct LockView: View {
                     }
                 }
                 .padding(.vertical, 60)
+                .offset(y: verticalOffset)
                 
                 VStack(spacing: 20) {
                     Image(systemName: "lock.shield.fill")
@@ -146,9 +158,9 @@ struct LockView: View {
                     }
                 }
                 .modifier(Shake(animatableData: CGFloat(attempts)))
+                .offset(y: verticalOffset)
             }
         }
-        .offset(y: isSystem ? 0 : verticalOffset)
         .onReceive(timer) { input in
             guard !isSystem else { return }
             let lastMinute = Calendar.current.component(.minute, from: currentDate)

@@ -36,6 +36,7 @@
 - **Redesigned Settings & Aesthetic UI** - Modern translucent window styling with compact category tabs, live toggles, and terminal code snippets.
 - **Interactive Shortcut Recorder** - Record global hotkeys with live modifier key badges (`⌘`, `⌥`, `⌃`, `⇧`) and instant validation warnings.
 - **Lock Screen Clock & Date** - Displays a modern, macOS-style clock and date widget on the lock screen overlay.
+- **Video Screensaver** - Choose a local video to loop silently behind Sentry's lock screen, with a live preview in Settings.
 - **CLI Command Monitoring** - Pipe long-running logs and command outputs directly to the lock screen with the integrated `sentry-cli` companion.
 - **Kiosk-Style Security** - Hides the Dock, Menu Bar, and disables process switching (`Cmd+Tab`) while locked to prevent unauthorized access.
 - **Biometric Unlock** - Integrated directly with **Touch ID** for seamless, fast unlocking.
@@ -119,6 +120,12 @@ This command simply removes the "quarantine" flag that macOS places on apps down
 4. Toggle **Caffeine Mode** (`Option + Shift + K`) to prevent display & system sleep during long render/compile tasks.
 5. To unlock, simply use **Touch ID**.
 
+### Video Screensaver
+
+Open **Settings > Screensaver > Choose Video** and select a video supported by macOS, such as an MP4 or MOV file. Sentry stores its own copy, so moving the original does not affect playback. The video loops silently across the custom Sentry lock overlay on each connected display, behind the clock and unlock controls.
+
+Use **Replace Video** to change it or the trash button to return to the black background. Videos do not change the native macOS lock screen; select **Use Sentry Overlay** if that option appears.
+
 ## Roadmap
 
 - [x] ~~Implement Kiosk Mode (Sandboxed Input Capture).~~
@@ -128,8 +135,8 @@ This command simply removes the "quarantine" flag that macOS places on apps down
 - [x] ~~Lock screen clock widget and command progress monitoring.~~
 - [x] ~~Caffeine mode with system sleep prevention (`pmset -a disablesleep`).~~
 - [x] ~~Interactive 2-screen onboarding welcome guide.~~
+- [x] ~~Customizable lock screen backgrounds.~~
 - [ ] Intruder selfie capture (Future).
-- [ ] Customizable lock screen backgrounds.
 
 ## Troubleshooting
 
