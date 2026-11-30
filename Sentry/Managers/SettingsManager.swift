@@ -50,13 +50,9 @@ class SettingsManager: ObservableObject {
     }
 
     private func loadOrGeneratePoster(for videoURL: URL) {
-        if let cached = ScreensaverVideoHelper.loadCachedPoster(for: videoURL) {
-            screensaverPosterImage = cached
-            return
-        }
-
         Task.detached(priority: .utility) {
-            let cgImage = ScreensaverVideoHelper.extractPosterFrame(from: videoURL)
+            let cgImage = ScreensaverVideoHelper.loadCachedPoster(for: videoURL)
+                ?? ScreensaverVideoHelper.extractPosterFrame(from: videoURL)
             await MainActor.run {
                 if self.screensaverVideoURL == videoURL {
                     self.screensaverPosterImage = cgImage
@@ -76,6 +72,7 @@ class SettingsManager: ObservableObject {
         if let previousURL {
             ScreensaverVideoHelper.removeFiles(for: previousURL)
         }
+        ScreensaverVideoHelper.pruneOrphanedFiles(keeping: result.videoURL)
     }
 
     func removeScreensaverVideo() {

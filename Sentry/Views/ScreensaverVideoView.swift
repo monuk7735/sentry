@@ -28,6 +28,7 @@ final class ScreensaverPlayerView: NSView {
     private var looper: AVPlayerLooper?
     private var currentURL: URL?
     private var readyObserver: NSKeyValueObservation?
+    private var sleepObservers: [NSObjectProtocol] = []
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -93,10 +94,12 @@ final class ScreensaverPlayerView: NSView {
             }
         }
 
+        registerSleepObservers()
         queuePlayer.play()
     }
 
     func stop() {
+        removeSleepObservers()
         readyObserver?.invalidate()
         readyObserver = nil
         player?.pause()
@@ -108,5 +111,32 @@ final class ScreensaverPlayerView: NSView {
         looper = nil
         player = nil
         currentURL = nil
+    }
+
+    private func registerSleepObservers() {
+        let center = NSWorkspace.shared.notificationCenter
+        let sleep = center.addObserver(
+            forName: NSWorkspace.screensDidSleepNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.player?.pause()
+        }
+        let wake = center.addObserver(
+            forName: NSWorkspace.screensDidWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.player?.play()
+        }
+        sleepObservers = [sleep, wake]
+    }
+
+    private func removeSleepObservers() {
+        let center = NSWorkspace.shared.notificationCenter
+        for observer in sleepObservers {
+            center.removeObserver(observer)
+        }
+        sleepObservers.removeAll()
     }
 }

@@ -18,11 +18,11 @@ enum ScreensaverVideoHelper {
         return frame.width / frame.height
     }
 
-    static func posterURL(for videoURL: URL) -> URL {
+    nonisolated static func posterURL(for videoURL: URL) -> URL {
         videoURL.deletingPathExtension().appendingPathExtension("poster.jpg")
     }
 
-    static func loadCachedPoster(for videoURL: URL) -> CGImage? {
+    nonisolated static func loadCachedPoster(for videoURL: URL) -> CGImage? {
         let thumbURL = posterURL(for: videoURL)
         guard let source = CGImageSourceCreateWithURL(thumbURL as CFURL, nil) else {
             return nil
@@ -85,5 +85,22 @@ enum ScreensaverVideoHelper {
         let fileManager = FileManager.default
         try? fileManager.removeItem(at: videoURL)
         try? fileManager.removeItem(at: posterURL(for: videoURL))
+    }
+
+    static func pruneOrphanedFiles(keeping activeVideoURL: URL) {
+        let fileManager = FileManager.default
+        let directory = activeVideoURL.deletingLastPathComponent()
+        let keepNames: Set<String> = [
+            activeVideoURL.lastPathComponent,
+            posterURL(for: activeVideoURL).lastPathComponent
+        ]
+        guard let contents = try? fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil
+        ) else { return }
+
+        for item in contents where !keepNames.contains(item.lastPathComponent) {
+            try? fileManager.removeItem(at: item)
+        }
     }
 }
