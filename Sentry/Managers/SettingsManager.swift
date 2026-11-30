@@ -9,6 +9,7 @@ import Foundation
 import Combine
 import SwiftUI
 import AVFoundation
+import ImageIO
 
 class SettingsManager: ObservableObject {
     
@@ -38,11 +39,57 @@ class SettingsManager: ObservableObject {
     
     @Published var selectedTab: SettingsTab = .shortcuts
     
-    private init() {}
+    private(set) var screensaverPosterImage: CGImage?
+
+    private init() {
+        if let videoURL = screensaverVideoURL {
+            loadOrGeneratePoster(for: videoURL)
+        }
+    }
 
     var screensaverVideoURL: URL? {
-        guard !screensaverVideoPath.isEmpty else { return nil }
+        guard !screensaverVideoPath.isEmpty,
+              FileManager.default.fileExists(atPath: screensaverVideoPath) else { return nil }
         return URL(fileURLWithPath: screensaverVideoPath)
+    }
+
+    private func posterURL(for videoURL: URL) -> URL {
+        videoURL.deletingPathExtension().appendingPathExtension("poster.jpg")
+    }
+
+    private func loadOrGeneratePoster(for videoURL: URL) {
+        let thumbURL = posterURL(for: videoURL)
+        if let source = CGImageSourceCreateWithURL(thumbURL as CFURL, nil),
+           let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) {
+            screensaverPosterImage = cgImage
+            return
+        }
+
+        Task.detached(priority: .utility) {
+            let cgImage = Self.extractPosterFrame(from: videoURL, savingTo: thumbURL)
+            await MainActor.run {
+                if self.screensaverVideoURL == videoURL {
+                    self.screensaverPosterImage = cgImage
+                }
+            }
+        }
+    }
+
+    nonisolated private static func extractPosterFrame(from videoURL: URL, savingTo thumbURL: URL) -> CGImage? {
+        let asset = AVURLAsset(url: videoURL)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .positiveInfinity
+        guard let cgImage = try? generator.copyCGImage(at: .zero, actualTime: nil) else {
+            return nil
+        }
+
+        let bitmap = NSBitmapImageRep(cgImage: cgImage)
+        if let jpegData = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.85]) {
+            try? jpegData.write(to: thumbURL, options: .atomic)
+        }
+        return cgImage
     }
 
     @MainActor
@@ -68,24 +115,30 @@ class SettingsManager: ObservableObject {
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         let destination = directory.appendingPathComponent(UUID().uuidString)
             .appendingPathExtension(source.pathExtension)
-        try await Task.detached(priority: .userInitiated) {
+        let thumbDestination = posterURL(for: destination)
+        let poster = try await Task.detached(priority: .userInitiated) {
             try FileManager.default.copyItem(at: source, to: destination)
+            return Self.extractPosterFrame(from: destination, savingTo: thumbDestination)
         }.value
 
         let previousURL = screensaverVideoURL
         objectWillChange.send()
+        screensaverPosterImage = poster
         screensaverVideoPath = destination.path
         if let previousURL {
             try? fileManager.removeItem(at: previousURL)
+            try? fileManager.removeItem(at: posterURL(for: previousURL))
         }
     }
 
     func removeScreensaverVideo() {
         let previousURL = screensaverVideoURL
         objectWillChange.send()
+        screensaverPosterImage = nil
         screensaverVideoPath = ""
         if let previousURL {
             try? FileManager.default.removeItem(at: previousURL)
+            try? FileManager.default.removeItem(at: posterURL(for: previousURL))
         }
     }
 }

@@ -3,15 +3,16 @@ import AVFoundation
 
 struct ScreensaverVideoView: NSViewRepresentable {
     let url: URL
+    var posterImage: CGImage? = nil
 
     func makeNSView(context: Context) -> ScreensaverPlayerView {
         let view = ScreensaverPlayerView()
-        view.play(url: url)
+        view.play(url: url, posterImage: posterImage)
         return view
     }
 
     func updateNSView(_ nsView: ScreensaverPlayerView, context: Context) {
-        nsView.play(url: url)
+        nsView.play(url: url, posterImage: posterImage)
     }
 
     static func dismantleNSView(_ nsView: ScreensaverPlayerView, coordinator: ()) {
@@ -20,16 +21,22 @@ struct ScreensaverVideoView: NSViewRepresentable {
 }
 
 final class ScreensaverPlayerView: NSView {
+    private let posterLayer = CALayer()
     private let playerLayer = AVPlayerLayer()
     private var player: AVQueuePlayer?
     private var looper: AVPlayerLooper?
     private var currentURL: URL?
+    private var readyObserver: NSKeyValueObservation?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.cgColor
+        posterLayer.contentsGravity = .resizeAspectFill
+        posterLayer.masksToBounds = true
         playerLayer.videoGravity = .resizeAspectFill
+        playerLayer.opacity = 0
+        layer?.addSublayer(posterLayer)
         layer?.addSublayer(playerLayer)
     }
 
@@ -41,27 +48,54 @@ final class ScreensaverPlayerView: NSView {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        posterLayer.frame = bounds
         playerLayer.frame = bounds
         CATransaction.commit()
     }
 
-    func play(url: URL) {
+    func play(url: URL, posterImage: CGImage? = nil) {
+        if posterLayer.contents == nil, let posterImage {
+            posterLayer.contents = posterImage
+        }
         guard currentURL != url else { return }
         stop()
         currentURL = url
+        posterLayer.contents = posterImage
+
         let queuePlayer = AVQueuePlayer()
         queuePlayer.isMuted = true
         looper = AVPlayerLooper(player: queuePlayer, templateItem: AVPlayerItem(url: url))
         player = queuePlayer
+        playerLayer.opacity = 0
         playerLayer.player = queuePlayer
+
+        readyObserver = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
+            guard layer.isReadyForDisplay else { return }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if self.posterLayer.contents != nil {
+                    CATransaction.begin()
+                    CATransaction.setDisableActions(true)
+                    self.playerLayer.opacity = 1
+                    CATransaction.commit()
+                } else {
+                    self.playerLayer.opacity = 1
+                }
+            }
+        }
+
         queuePlayer.play()
     }
 
     func stop() {
+        readyObserver?.invalidate()
+        readyObserver = nil
         player?.pause()
         looper?.disableLooping()
         player?.removeAllItems()
         playerLayer.player = nil
+        playerLayer.opacity = 0
+        posterLayer.contents = nil
         looper = nil
         player = nil
         currentURL = nil

@@ -45,7 +45,7 @@ struct LockView: View {
                 Color.black.edgesIgnoringSafeArea(.all)
                 if let videoURL = settings.screensaverVideoURL {
                     GeometryReader { geometry in
-                        ScreensaverVideoView(url: videoURL)
+                        ScreensaverVideoView(url: videoURL, posterImage: settings.screensaverPosterImage)
                             .frame(width: geometry.size.width, height: geometry.size.height)
                             .clipped()
                     }
