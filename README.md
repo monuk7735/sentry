@@ -135,8 +135,8 @@ Use **Replace Video** to change it or the trash button to return to the black ba
 - [x] ~~Lock screen clock widget and command progress monitoring.~~
 - [x] ~~Caffeine mode with system sleep prevention (`pmset -a disablesleep`).~~
 - [x] ~~Interactive 2-screen onboarding welcome guide.~~
-- [ ] Intruder selfie capture (Future).
 - [x] ~~Customizable lock screen backgrounds.~~
+- [ ] Intruder selfie capture (Future).
 
 ## Troubleshooting
 
