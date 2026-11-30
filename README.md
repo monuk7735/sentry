@@ -136,7 +136,7 @@ Use **Replace Video** to change it or the trash button to return to the black ba
 - [x] ~~Caffeine mode with system sleep prevention (`pmset -a disablesleep`).~~
 - [x] ~~Interactive 2-screen onboarding welcome guide.~~
 - [ ] Intruder selfie capture (Future).
-- [ ] Customizable lock screen backgrounds.
+- [x] ~~Customizable lock screen backgrounds.~~
 
 ## Troubleshooting
 
