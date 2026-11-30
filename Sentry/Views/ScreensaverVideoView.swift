@@ -4,15 +4,16 @@ import AVFoundation
 struct ScreensaverVideoView: NSViewRepresentable {
     let url: URL
     var posterImage: CGImage? = nil
+    var isPlaying: Bool = true
 
     func makeNSView(context: Context) -> ScreensaverPlayerView {
         let view = ScreensaverPlayerView()
-        view.play(url: url, posterImage: posterImage)
+        view.update(url: url, posterImage: posterImage, isPlaying: isPlaying)
         return view
     }
 
     func updateNSView(_ nsView: ScreensaverPlayerView, context: Context) {
-        nsView.play(url: url, posterImage: posterImage)
+        nsView.update(url: url, posterImage: posterImage, isPlaying: isPlaying)
     }
 
     static func dismantleNSView(_ nsView: ScreensaverPlayerView, coordinator: ()) {
@@ -53,7 +54,12 @@ final class ScreensaverPlayerView: NSView {
         CATransaction.commit()
     }
 
-    func play(url: URL, posterImage: CGImage? = nil) {
+    func update(url: URL, posterImage: CGImage? = nil, isPlaying: Bool = true) {
+        if !isPlaying {
+            stop()
+            posterLayer.contents = posterImage
+            return
+        }
         if posterLayer.contents == nil, let posterImage {
             posterLayer.contents = posterImage
         }
@@ -64,6 +70,9 @@ final class ScreensaverPlayerView: NSView {
 
         let queuePlayer = AVQueuePlayer()
         queuePlayer.isMuted = true
+        queuePlayer.allowsExternalPlayback = false
+        queuePlayer.automaticallyWaitsToMinimizeStalling = false
+        queuePlayer.preventsDisplaySleepDuringVideoPlayback = false
         looper = AVPlayerLooper(player: queuePlayer, templateItem: AVPlayerItem(url: url))
         player = queuePlayer
         playerLayer.opacity = 0

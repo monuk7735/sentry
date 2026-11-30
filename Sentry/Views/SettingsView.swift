@@ -38,6 +38,7 @@ struct SettingsView: View {
     @State private var isHoveringInstall = false
     @State private var isImportingVideo = false
     @State private var videoImportError: String?
+    @State private var isWindowVisible = true
     
     var body: some View {
         ZStack {
@@ -142,7 +143,18 @@ struct SettingsView: View {
         .frame(width: 680)
         .frame(maxHeight: .infinity)
         .onAppear {
+            isWindowVisible = true
             checkCliStatus()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
+            if (notification.object as? NSWindow)?.title == "Sentry Settings" {
+                isWindowVisible = false
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { notification in
+            if (notification.object as? NSWindow)?.title == "Sentry Settings" {
+                isWindowVisible = true
+            }
         }
         .onChange(of: lockShortcut) { newValue in
             if let shortcut = newValue {
@@ -378,7 +390,7 @@ struct SettingsView: View {
                 // Preview / Empty Stage
                 ZStack {
                     if let videoURL = settings.screensaverVideoURL {
-                        ScreensaverVideoView(url: videoURL, posterImage: settings.screensaverPosterImage)
+                        ScreensaverVideoView(url: videoURL, posterImage: settings.screensaverPosterImage, isPlaying: isWindowVisible)
                             .frame(maxWidth: .infinity)
                             .aspectRatio(screenAspectRatio, contentMode: .fit)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))

@@ -37,18 +37,16 @@ class SettingsManager: ObservableObject {
     
     @Published var selectedTab: SettingsTab = .shortcuts
     
+    private(set) var screensaverVideoURL: URL?
     private(set) var screensaverPosterImage: CGImage?
 
     private init() {
-        if let videoURL = screensaverVideoURL {
-            loadOrGeneratePoster(for: videoURL)
+        if !screensaverVideoPath.isEmpty,
+           FileManager.default.fileExists(atPath: screensaverVideoPath) {
+            let url = URL(fileURLWithPath: screensaverVideoPath)
+            screensaverVideoURL = url
+            loadOrGeneratePoster(for: url)
         }
-    }
-
-    var screensaverVideoURL: URL? {
-        guard !screensaverVideoPath.isEmpty,
-              FileManager.default.fileExists(atPath: screensaverVideoPath) else { return nil }
-        return URL(fileURLWithPath: screensaverVideoPath)
     }
 
     private func loadOrGeneratePoster(for videoURL: URL) {
@@ -72,6 +70,7 @@ class SettingsManager: ObservableObject {
         let result = try await ScreensaverVideoHelper.importVideo(from: source)
         let previousURL = screensaverVideoURL
         objectWillChange.send()
+        screensaverVideoURL = result.videoURL
         screensaverPosterImage = result.poster
         screensaverVideoPath = result.videoURL.path
         if let previousURL {
@@ -82,6 +81,7 @@ class SettingsManager: ObservableObject {
     func removeScreensaverVideo() {
         let previousURL = screensaverVideoURL
         objectWillChange.send()
+        screensaverVideoURL = nil
         screensaverPosterImage = nil
         screensaverVideoPath = ""
         if let previousURL {

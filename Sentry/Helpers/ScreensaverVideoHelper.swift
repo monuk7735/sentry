@@ -34,6 +34,7 @@ enum ScreensaverVideoHelper {
         let asset = AVURLAsset(url: videoURL)
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 1920, height: 1080)
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .positiveInfinity
         guard let cgImage = try? generator.copyCGImage(at: .zero, actualTime: nil) else {
