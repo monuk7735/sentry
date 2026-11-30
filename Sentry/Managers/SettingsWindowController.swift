@@ -13,12 +13,7 @@ final class SettingsWindowController: NSWindowController {
     convenience init() {
         let fixedWidth: CGFloat = 680
         let targetScreen = NSScreen.main ?? NSScreen.screens.first
-        let screenAspectRatio: CGFloat = {
-            guard let frame = targetScreen?.frame, frame.height > 0 else {
-                return 16.0 / 9.0
-            }
-            return frame.width / frame.height
-        }()
+        let screenAspectRatio = ScreensaverVideoHelper.screenAspectRatio
         let previewWidth = fixedWidth - 100 // 36*2 outer + 14*2 card padding
         let previewHeight = previewWidth / screenAspectRatio
         let desiredHeight = ceil(previewHeight + 300)

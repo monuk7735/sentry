@@ -301,10 +301,7 @@ struct SettingsView: View {
     }
     
     private var screenAspectRatio: CGFloat {
-        guard let frame = (NSScreen.main ?? NSScreen.screens.first)?.frame, frame.height > 0 else {
-            return 16.0 / 9.0
-        }
-        return frame.width / frame.height
+        ScreensaverVideoHelper.screenAspectRatio
     }
 
     // MARK: - Tab 2: Screensaver Tab
