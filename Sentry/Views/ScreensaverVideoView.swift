@@ -167,6 +167,7 @@ final class ScreensaverPlayerView: NSView {
                     CATransaction.begin()
                     CATransaction.setDisableActions(true)
                     self.playerLayer.opacity = 1
+                    self.posterLayer.contents = nil
                     CATransaction.commit()
                 } else {
                     self.playerLayer.opacity = 1
