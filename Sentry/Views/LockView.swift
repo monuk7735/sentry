@@ -49,13 +49,10 @@ struct LockView: View {
                             .frame(width: geometry.size.width, height: geometry.size.height)
                             .clipped()
                     }
+                    .opacity(0.50)
                     .edgesIgnoringSafeArea(.all)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
-
-                    Color.black.opacity(0.50)
-                        .edgesIgnoringSafeArea(.all)
-                        .allowsHitTesting(false)
                 }
             }
             
