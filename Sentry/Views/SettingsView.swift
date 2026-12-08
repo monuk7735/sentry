@@ -144,6 +144,7 @@ struct SettingsView: View {
         .frame(maxHeight: .infinity)
         .onAppear {
             isWindowVisible = true
+            settings.refreshLaunchAtLoginStatus()
             checkCliStatus()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
@@ -154,6 +155,7 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { notification in
             if (notification.object as? NSWindow)?.title == "Sentry Settings" {
                 isWindowVisible = true
+                settings.refreshLaunchAtLoginStatus()
             }
         }
         .onChange(of: lockShortcut) { newValue in
@@ -270,6 +272,41 @@ struct SettingsView: View {
                         .onChange(of: settings.caffeinePreventSystemSleep) { _ in
                             LockManager.shared.updateCaffeineState()
                         }
+                }
+            }
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.primary.opacity(0.025))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+                    )
+            )
+
+            // Launch at Login Card
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Launch at Login")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text(
+                            settings.launchAtLoginRequiresApproval
+                            ? "Requires approval in System Settings > General > Login Items."
+                            : "Automatically start Sentry in the menu bar when you log in to your Mac."
+                        )
+                        .font(.system(size: 11))
+                        .foregroundColor(settings.launchAtLoginRequiresApproval ? .orange : .secondary)
+                        .lineSpacing(2)
+                    }
+
+                    Spacer()
+
+                    Toggle("", isOn: Binding(
+                        get: { settings.launchAtLogin },
+                        set: { settings.setLaunchAtLogin($0) }
+                    ))
+                    .toggleStyle(.switch)
                 }
             }
             .padding(14)

@@ -8,6 +8,7 @@
 import Foundation
 import Combine
 import SwiftUI
+import ServiceManagement
 
 class SettingsManager: ObservableObject {
     
@@ -36,6 +37,7 @@ class SettingsManager: ObservableObject {
     @AppStorage("caffeinePreventSystemSleep") var caffeinePreventSystemSleep: Bool = true
     
     @Published var selectedTab: SettingsTab = .shortcuts
+    @Published var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled
     
     private(set) var screensaverVideoURL: URL?
     private(set) var screensaverPosterImage: CGImage?
@@ -84,5 +86,33 @@ class SettingsManager: ObservableObject {
         if let previousURL {
             ScreensaverVideoHelper.removeFiles(for: previousURL)
         }
+    }
+
+    var launchAtLoginRequiresApproval: Bool {
+        SMAppService.mainApp.status == .requiresApproval
+    }
+
+    func refreshLaunchAtLoginStatus() {
+        let isEnabled = SMAppService.mainApp.status == .enabled
+        if launchAtLogin != isEnabled {
+            launchAtLogin = isEnabled
+        }
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            if enabled {
+                if SMAppService.mainApp.status != .enabled {
+                    try SMAppService.mainApp.register()
+                }
+            } else {
+                if SMAppService.mainApp.status == .enabled {
+                    try SMAppService.mainApp.unregister()
+                }
+            }
+        } catch {
+            // Fall through to sync published state with actual system status
+        }
+        launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 }
