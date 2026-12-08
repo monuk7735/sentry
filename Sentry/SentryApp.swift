@@ -12,6 +12,7 @@ struct SentryApp: App {
     
     @StateObject private var settings = SettingsManager.shared
     @StateObject private var lockManager = LockManager.shared
+    @StateObject private var updaterManager = UpdaterManager.shared
     private let hotKeyManager = HotKeyManager.shared
 
     init() {
@@ -71,6 +72,11 @@ struct SentryApp: App {
                     SettingsWindowManager.shared.show()
                 }
                 .keyboardShortcut(",", modifiers: .command)
+
+                Button("Check for Updates...") {
+                    updaterManager.checkForUpdates()
+                }
+                .disabled(!updaterManager.canCheckForUpdates)
 
                 Divider()
 
