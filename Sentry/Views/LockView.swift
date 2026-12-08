@@ -191,14 +191,50 @@ struct LockView: View {
     }
     
     private var cliProgressCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let activeSession = cliManager.activeSession
+        let activeStatus = activeSession?.status ?? cliManager.status
+        let activeLines = activeSession?.lines ?? cliManager.lines
+
+        return VStack(alignment: .leading, spacing: 10) {
+            if cliManager.sessions.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(cliManager.sessions) { session in
+                            let isSelected = session.id == activeSession?.id
+                            Button(action: {
+                                cliManager.selectSession(session.id)
+                            }) {
+                                HStack(spacing: 6) {
+                                    statusDot(for: session.status)
+                                    Text(session.title)
+                                        .font(.system(size: 11, weight: isSelected ? .semibold : .medium, design: .monospaced))
+                                        .foregroundColor(isSelected ? .white : .white.opacity(0.65))
+                                        .lineLimit(1)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(Color.white.opacity(isSelected ? 0.16 : 0.05))
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .stroke(Color.white.opacity(isSelected ? 0.25 : 0.08), lineWidth: 1)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
             if settings.cliShowTitleBar {
                 HStack(spacing: 8) {
                     Image(systemName: "terminal.fill")
                         .font(.system(size: 14))
                         .foregroundColor(.white.opacity(0.7))
                     
-                    Text(cliManager.title)
+                    Text(activeSession?.title ?? cliManager.title)
                         .font(.system(size: 14, weight: .semibold, design: .monospaced))
                         .foregroundColor(.white)
                         .lineLimit(1)
@@ -206,7 +242,7 @@ struct LockView: View {
                     Spacer()
                     
                     HStack(spacing: 6) {
-                        if cliManager.status == "running" {
+                        if activeStatus == "running" {
                             Circle()
                                 .fill(Color.blue)
                                 .frame(width: 8, height: 8)
@@ -223,7 +259,7 @@ struct LockView: View {
                             Text("Running")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundColor(.blue)
-                        } else if cliManager.status == "success" {
+                        } else if activeStatus == "success" {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.system(size: 12))
                                 .foregroundColor(.green)
@@ -231,7 +267,7 @@ struct LockView: View {
                             Text("Success")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundColor(.green)
-                        } else if cliManager.status == "failed" {
+                        } else if activeStatus == "failed" {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.system(size: 12))
                                 .foregroundColor(.red)
@@ -260,7 +296,7 @@ struct LockView: View {
             }
             
             VStack(alignment: .leading, spacing: 4) {
-                let displayLines = Array(cliManager.lines.suffix(settings.cliLineLimit))
+                let displayLines = Array(activeLines.suffix(settings.cliLineLimit))
                 ForEach(Array(displayLines.enumerated()), id: \.offset) { index, line in
                     let isLast = index == displayLines.count - 1
                     Text(line)
@@ -279,6 +315,21 @@ struct LockView: View {
         .transition(
             .move(edge: .bottom).combined(with: .opacity)
         )
+    }
+
+    @ViewBuilder
+    private func statusDot(for status: String) -> some View {
+        let color: Color = {
+            switch status {
+            case "running": return .blue
+            case "success": return .green
+            case "failed": return .red
+            default: return .gray
+            }
+        }()
+        Circle()
+            .fill(color)
+            .frame(width: 6, height: 6)
     }
 }
 

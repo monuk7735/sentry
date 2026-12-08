@@ -32,8 +32,6 @@ struct SettingsView: View {
     @StateObject private var settings = SettingsManager.shared
     @StateObject private var updater = UpdaterManager.shared
     
-    @State private var installStatusText = "Install CLI Tool"
-    @State private var isCliInstalled = false
     @State private var cliInstallError = ""
     @State private var showSuccessAlert = false
     @State private var isHoveringInstall = false
@@ -146,7 +144,6 @@ struct SettingsView: View {
         .onAppear {
             isWindowVisible = true
             settings.refreshLaunchAtLoginStatus()
-            checkCliStatus()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
             if (notification.object as? NSWindow)?.title == "Sentry Settings" {
@@ -658,31 +655,34 @@ struct SettingsView: View {
         VStack(spacing: 12) {
             // Options & Installation Card
             VStack(alignment: .leading, spacing: 12) {
-                // Header with Checkbox / Status Indicator Badge
+                // Header
                 HStack(spacing: 10) {
-                    HStack(spacing: 6) {
-                        Image(systemName: isCliInstalled ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundColor(isCliInstalled ? .green : .orange)
-                        
-                        Text(isCliInstalled ? "sentry-cli Installed & Ready" : "sentry-cli Not Installed")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(isCliInstalled ? .green : .orange)
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.blue.opacity(0.14))
+                            .frame(width: 36, height: 36)
+                        Image(systemName: "terminal.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(.blue)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(
-                        Capsule()
-                            .fill(isCliInstalled ? Color.green.opacity(0.12) : Color.orange.opacity(0.12))
-                    )
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("CLI Tools (sentry-cli & sentry-ide)")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text("Linked automatically via Homebrew, or copy the command for manual installs")
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                            .lineSpacing(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     
                     Spacer()
                     
-                    Button(action: installCliTool) {
+                    Button(action: copyManualCommand) {
                         HStack(spacing: 6) {
-                            Image(systemName: isCliInstalled ? "arrow.triangle.2.circlepath" : "arrow.down.circle.fill")
+                            Image(systemName: showSuccessAlert ? "checkmark" : "doc.on.doc")
                                 .font(.system(size: 13, weight: .semibold))
-                            Text(installStatusText)
+                            Text(showSuccessAlert ? "Copied!" : "Copy Install Command")
                                 .font(.system(size: 12, weight: .bold))
                         }
                         .foregroundColor(.white)
@@ -690,7 +690,7 @@ struct SettingsView: View {
                         .padding(.vertical, 6)
                         .background(
                             RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(isHoveringInstall ? Color.blue.opacity(0.9) : Color.blue)
+                                .fill(showSuccessAlert ? Color.green : (isHoveringInstall ? Color.blue.opacity(0.9) : Color.blue))
                         )
                         .scaleEffect(isHoveringInstall ? 1.03 : 1.0)
                         .animation(.easeInOut(duration: 0.15), value: isHoveringInstall)
@@ -752,15 +752,8 @@ struct SettingsView: View {
             
             // Example Command Snippets Card
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Example Terminal Commands")
-                        .font(.system(size: 13, weight: .semibold))
-                    Spacer()
-                    Button("Copy Install Command") {
-                        copyManualCommand()
-                    }
-                    .font(.system(size: 11, weight: .medium))
-                }
+                Text("Example Terminal Commands")
+                    .font(.system(size: 13, weight: .semibold))
                 
                 VStack(spacing: 8) {
                     CodeSnippetRow(
@@ -776,6 +769,16 @@ struct SettingsView: View {
                     CodeSnippetRow(
                         label: "Auto-clear on finish:",
                         command: "sentry-cli --clear --title \"Task\" -- ./script.sh"
+                    )
+
+                    CodeSnippetRow(
+                        label: "IDE build status:",
+                        command: "sentry-ide run -- make build"
+                    )
+
+                    CodeSnippetRow(
+                        label: "Generate Xcode Behavior scripts:",
+                        command: "sentry-ide setup-xcode"
                     )
                 }
             }
@@ -794,7 +797,7 @@ struct SettingsView: View {
                     .font(.system(size: 11))
                     .foregroundColor(.red)
             } else if showSuccessAlert {
-                Text("Action completed successfully!")
+                Text("Install command copied! Paste and run it in Terminal.")
                     .font(.system(size: 11))
                     .foregroundColor(.green)
             }
@@ -803,86 +806,29 @@ struct SettingsView: View {
     
     // MARK: - CLI Tool Helpers
     
-    private func checkCliStatus() {
-        let fm = FileManager.default
-        let targetPath = "/usr/local/bin/sentry-cli"
-        if fm.fileExists(atPath: targetPath) {
-            if let dest = try? fm.destinationOfSymbolicLink(atPath: targetPath) {
-                if let cliURL = Bundle.main.url(forResource: "sentry-cli", withExtension: nil), dest == cliURL.path {
-                    installStatusText = "CLI Installed (Up to Date)"
-                    isCliInstalled = true
-                    return
-                }
-            }
-            installStatusText = "Update CLI Tool"
-            isCliInstalled = false
-        } else {
-            installStatusText = "Install CLI Tool"
-            isCliInstalled = false
-        }
+    private var cliToolNames: [String] {
+        ["sentry-cli", "sentry-ide"]
     }
-    
-    private func installCliTool() {
-        cliInstallError = ""
-        showSuccessAlert = false
-        
-        guard let cliURL = Bundle.main.url(forResource: "sentry-cli", withExtension: nil) else {
-            cliInstallError = "Error: Bundled sentry-cli not found in App resources."
-            return
-        }
-        
-        let fm = FileManager.default
-        let binDir = "/usr/local/bin"
-        let targetPath = "\(binDir)/sentry-cli"
-        
-        var needsAdmin = false
-        if !fm.fileExists(atPath: binDir) {
-            needsAdmin = true
-        } else if !fm.isWritableFile(atPath: binDir) {
-            needsAdmin = true
-        } else if fm.fileExists(atPath: targetPath) && !fm.isWritableFile(atPath: targetPath) {
-            needsAdmin = true
-        }
-        
-        if needsAdmin {
-            let scriptSource = "do shell script \"mkdir -p /usr/local/bin && ln -sf '\(cliURL.path)' /usr/local/bin/sentry-cli\" with administrator privileges"
-            guard let appleScript = NSAppleScript(source: scriptSource) else {
-                cliInstallError = "Failed to initialize installation script."
-                return
+
+    private func manualInstallCommand() -> String? {
+        var linkCommands: [String] = []
+        for name in cliToolNames {
+            guard let resourceURL = Bundle.main.url(forResource: name, withExtension: nil) else {
+                return nil
             }
-            
-            var error: NSDictionary?
-            appleScript.executeAndReturnError(&error)
-            
-            if let err = error {
-                let errorMsg = err[NSAppleScript.errorMessage] as? String ?? "Authorization failed"
-                cliInstallError = "Installation failed: \(errorMsg)"
-            } else {
-                showSuccessAlert = true
-                checkCliStatus()
-            }
-        } else {
-            do {
-                if fm.fileExists(atPath: targetPath) {
-                    try fm.removeItem(atPath: targetPath)
-                }
-                try fm.createSymbolicLink(atPath: targetPath, withDestinationPath: cliURL.path)
-                showSuccessAlert = true
-                checkCliStatus()
-            } catch {
-                cliInstallError = "Installation failed: \(error.localizedDescription)"
-            }
+            linkCommands.append("ln -sf \"\(resourceURL.path)\" \"$HOME/.local/bin/\(name)\"")
         }
+        let pathSetup = "grep -qF '.local/bin' ~/.zshrc 2>/dev/null || echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.zshrc"
+        return "mkdir -p \"$HOME/.local/bin\" && " + linkCommands.joined(separator: " && ") + " && " + pathSetup
     }
-    
+
     private func copyManualCommand() {
         cliInstallError = ""
-        guard let cliURL = Bundle.main.url(forResource: "sentry-cli", withExtension: nil) else {
-            cliInstallError = "Error: Bundled sentry-cli not found in App resources."
+        guard let cmd = manualInstallCommand() else {
+            cliInstallError = "Error: Bundled CLI tools not found in App resources."
             return
         }
         
-        let cmd = "mkdir -p /usr/local/bin && ln -sf \"\(cliURL.path)\" /usr/local/bin/sentry-cli"
         let pasteboard = NSPasteboard.general
         pasteboard.declareTypes([.string], owner: nil)
         pasteboard.setString(cmd, forType: .string)

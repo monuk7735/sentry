@@ -23,6 +23,7 @@ func printHelp() {
         sentry-cli [options] -s <status> -m <message>
         
     Options:
+      -i, --id <id>           Set a session ID to group updates into one tab
       -t, --title <title>     Set the command title (default: "Command Progress")
       -s, --status <status>   One-Shot mode: Set status (running|success|failed|completed)
       -m, --message <msg>     One-Shot mode: Add a message line to display (can use multiple times)
@@ -32,6 +33,7 @@ func printHelp() {
 }
 
 // Simple argument parser
+var sessionIdOption: String? = nil
 var title = "Command Progress"
 var clearOnExit = false
 var statusOption: String? = nil
@@ -46,6 +48,14 @@ while i < args.count {
     if arg == "-h" || arg == "--help" {
         printHelp()
         exit(0)
+    } else if arg == "-i" || arg == "--id" {
+        if i + 1 < args.count {
+            sessionIdOption = args[i + 1]
+            i += 2
+        } else {
+            print("Error: Missing value for \(arg)")
+            exit(1)
+        }
     } else if arg == "-t" || arg == "--title" {
         if i + 1 < args.count {
             title = args[i + 1]
@@ -91,7 +101,7 @@ while i < args.count {
 }
 
 // Configuration
-let maxLines = 8
+let maxLines = 10
 var outputBuffer: [String] = []
 let notificationName = Notification.Name("com.monuk7735.sentry.cli.update")
 let queue = DispatchQueue(label: "com.monuk7735.sentry.cli.buffer")
@@ -100,9 +110,30 @@ var lastNotificationTime = Date.distantPast
 let rateLimitInterval: TimeInterval = 0.2 // Max 5 notifications per second
 var isPendingNotification = false
 
+// Check if standard input is a pipe or TTY
+let isStdinPipe = isatty(0) == 0
+
+var isOneShotMode = false
+if !isSubcommandMode && !isStdinPipe {
+    if statusOption != nil || !messages.isEmpty {
+        isOneShotMode = true
+    } else {
+        printHelp()
+        exit(0)
+    }
+}
+
+let resolvedSessionId: String = {
+    if let explicit = sessionIdOption, !explicit.isEmpty {
+        return explicit
+    }
+    return isOneShotMode ? "oneshot:\(title)" : "pid:\(ProcessInfo.processInfo.processIdentifier)"
+}()
+
 func sendNotification(status: String) {
     let lines = queue.sync { outputBuffer }
     let userInfo: [String: Any] = [
+        "sessionId": resolvedSessionId,
         "title": title,
         "lines": lines,
         "status": status,
@@ -179,19 +210,6 @@ class LineBuffer {
             }
             leftover = Data()
         }
-    }
-}
-
-// Check if standard input is a pipe or TTY
-let isStdinPipe = isatty(0) == 0
-
-var isOneShotMode = false
-if !isSubcommandMode && !isStdinPipe {
-    if statusOption != nil || !messages.isEmpty {
-        isOneShotMode = true
-    } else {
-        printHelp()
-        exit(0)
     }
 }
 
