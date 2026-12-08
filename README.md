@@ -44,6 +44,8 @@
 - **Multi-Display Support** - Automatically detects and covers all connected displays, including new connections while locked.
 - **Resilient Focus** - Aggressively maintains focus to prevent being bypassed by system shortcuts or other apps.
 - **Menu Bar App** - Unobtrusive menu bar extra for instant access to lock screen, caffeine mode, and settings.
+- **Launch at Login** - Optionally start Sentry automatically in the menu bar when you log in to your Mac.
+- **Auto Updates** - Built-in software updates powered by [Sparkle](https://github.com/sparkle-project/Sparkle), with 1-click update checks in the menu bar and Settings.
 - **SwiftUI & AppKit** - Built natively for high performance on macOS.
 
 ## Global Shortcuts
