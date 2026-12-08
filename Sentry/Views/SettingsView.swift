@@ -30,6 +30,7 @@ struct SettingsView: View {
     @State private var caffeineShortcut: ShortcutConfig? = ShortcutHelper.loadIfSet(forKey: .caffeine)
     
     @StateObject private var settings = SettingsManager.shared
+    @StateObject private var updater = UpdaterManager.shared
     
     @State private var installStatusText = "Install CLI Tool"
     @State private var isCliInstalled = false
@@ -307,6 +308,50 @@ struct SettingsView: View {
                         set: { settings.setLaunchAtLogin($0) }
                     ))
                     .toggleStyle(.switch)
+                }
+            }
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.primary.opacity(0.025))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+                    )
+            )
+
+            // Updates Card
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Software Updates")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text("Current version \(updater.currentVersion.isEmpty ? "—" : "v\(updater.currentVersion)")")
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                    }
+
+                    Spacer()
+
+                    Button(action: {
+                        updater.checkForUpdates()
+                    }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text("Check for Updates")
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .fill(Color.blue)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!updater.canCheckForUpdates)
                 }
             }
             .padding(14)
